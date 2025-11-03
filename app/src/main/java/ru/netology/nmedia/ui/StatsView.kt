@@ -19,6 +19,7 @@ class StatsView @JvmOverloads constructor(
     defStyleAttr: Int = 0,
     defStyleRes: Int = 0,
 ) : View(context, attrs, defStyleAttr, defStyleRes) {
+
     private var radius = 0F
     private var center = PointF(0F, 0F)
     private var oval = RectF(0F, 0F, 0F, 0F)
@@ -32,7 +33,9 @@ class StatsView @JvmOverloads constructor(
             lineWidth = getDimension(R.styleable.StatsView_lineWidth, lineWidth)
             fontSize = getDimension(R.styleable.StatsView_fontSize, fontSize)
             val resId = getResourceId(R.styleable.StatsView_colors, 0)
-            colors = resources.getIntArray(resId).toList()
+            if (resId != 0) {
+                colors = resources.getIntArray(resId).toList()
+            }
         }
     }
 
@@ -42,6 +45,7 @@ class StatsView @JvmOverloads constructor(
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         textAlign = Paint.Align.CENTER
@@ -50,7 +54,10 @@ class StatsView @JvmOverloads constructor(
 
     var data: List<Float> = emptyList()
         set(value) {
-            field = value
+            field = if (value.isNotEmpty()) {
+                val sum = value.sum()
+                if (sum != 0F) value.map { it / sum } else value
+            } else emptyList()
             invalidate()
         }
 
@@ -64,15 +71,30 @@ class StatsView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (data.isEmpty()) {
-            return
-        }
+        if (data.isEmpty()) return
 
         var startFrom = -90F
+        val total = data.sum()
+        if (total == 0F) return
+
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+
         for ((index, datum) in data.withIndex()) {
             val angle = 360F * datum
             paint.color = colors.getOrNull(index) ?: randomColor()
             canvas.drawArc(oval, startFrom, angle, false, paint)
+
+            val endAngle = startFrom + angle
+            val rad = Math.toRadians(endAngle.toDouble())
+            val dotX = center.x + radius * kotlin.math.cos(rad).toFloat()
+            val dotY = center.y + radius * kotlin.math.sin(rad).toFloat()
+            val nextColor = colors.getOrNull((index + 1) % data.size)
+                ?: paint.color
+            fillPaint.color = nextColor
+            canvas.drawCircle(dotX, dotY, lineWidth / 2f + 1f, fillPaint)
+
             startFrom += angle
         }
 
@@ -84,5 +106,7 @@ class StatsView @JvmOverloads constructor(
         )
     }
 
-    private fun randomColor() = Random.nextInt(0xFF000000.toInt(), 0xFFFFFFFF.toInt())
+
+    private fun randomColor() =
+        Random.nextInt(0xFF000000.toInt(), 0xFFFFFFFF.toInt())
 }
